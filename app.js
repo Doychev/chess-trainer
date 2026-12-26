@@ -32,7 +32,7 @@ async function pump(){
   E.busy=false}
 function run(j){return new Promise(r=>{const pv=[];
   const h=e=>{const s=e.data;if(typeof s!=='string')return;
-    const m=s.match(/ multipv (\d+) .*?score (cp|mate) (-?\d+)(?! (?:lower|upper)).* pv (\S+)/);
+    const m=s.match(/ multipv (\d+) .*?score (cp|mate) (-?\d+)\b(?! (?:lower|upper)).* pv (\S+)/);
     if(m)pv[m[1]-1]={uci:m[4],cp:m[2]==='cp'?+m[3]:(m[3]>0?10000:-10000)-m[3]*10};
     if(s.startsWith('bestmove')){E.w.removeEventListener('message',h);r(pv.filter(Boolean))}};
   E.w.addEventListener('message',h);

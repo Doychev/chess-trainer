@@ -9,7 +9,7 @@ const pc=(f,n)=>Math.round(100*f/n), sg=v=>Math.abs(v)<.05?'0.0':(v>0?'+':'−')
 
 export function progress(ctx){
   const{ask,store,getData,getOps,getLines,need,openOpening,screen}=ctx;
-  let ev=store.get('ot-ev',{}),busy=false;
+  let ev=store.get('ot-ev2',{}),busy=false;
   const id=g=>g.id||g.m.join('');
   const log=()=>store.get('ot-log',{});
   function add(k,o){const L=log(),e=((L[dayKey()]??={})[k]??={n:0,f:0,d:0,c:0});for(const x in o)e[x]=(e[x]||0)+o[x];store.set('ot-log',L)}
@@ -23,8 +23,8 @@ export function progress(ctx){
       const c=new Chess();let v=null;try{for(const m of g.m.slice(0,DEPTH))c.move(m)}catch{}
       if(c.isCheckmate())v=c.turn()===g.c?-500:500;
       else if(c.history().length>=8){const cp=(await ask(c.fen(),{ms:150,low:true,n:1}))[0]?.cp;if(cp!=null)v=Math.max(-500,Math.min(500,c.turn()===g.c?cp:-cp))}
-      ev[id(g)]=v;if(++n%10===0){store.set('ot-ev',ev);paint()}}
-    store.set('ot-ev',ev);busy=false;paint()}
+      ev[id(g)]=v;if(++n%10===0){store.set('ot-ev2',ev);paint()}}
+    store.set('ot-ev2',ev);busy=false;paint()}
 
   const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
   function stat(gs){const e=gs.map(g=>ev[id(g)]).filter(v=>v!=null).map(v=>v/100),r=gs.map(g=>g.r).filter(v=>v!=null),m=e.length?mean(e):null;

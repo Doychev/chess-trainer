@@ -8,6 +8,7 @@ const HOLD=12, WIN_MOVES=20;        // moves that prove a draw or a win
 const VAL={P:0,N:3,B:3,R:5,Q:9,K:0};
 const TYPES={pawn:'Pawn',rook:'Rook',queen:'Queen',minor:'Bishop and knight',mixed:'Mixed'};
 const $=i=>document.getElementById(i), sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const place=f=>f.split(' ').slice(0,4).join(' ');
 const many=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 
@@ -45,8 +46,8 @@ function tablebase(fen){
 
 export function endgames(ctx){
   const{ask,judge,store,go,getData}=ctx;
-  let seen=store.get('ot-eg2',{}),runs=store.get('ot-eg-runs',{}),filter='all',P=null,board,tick,scanning=false,scanMsg='';
-  const gid=g=>g.id||g.f.slice(0,120), save=()=>store.set('ot-eg2',seen);
+  let seen=store.get('ot-eg3',{}),runs=store.get('ot-eg-runs',{}),filter='all',P=null,board,tick,scanning=false,scanMsg='';
+  const gid=g=>g.id||g.f.slice(0,120), save=()=>store.set('ot-eg3',seen);
   const games=()=>getData().mine?getData().games.filter(g=>g.f):[];
   const all=()=>games().flatMap(g=>(seen[gid(g)]?.x||[]).filter(x=>!x.bad).map(x=>({...x,g,id:gid(g)+'#'+x.p})));
   const inc=g=>{const m=/^(\d+)\+(\d+)$/.exec(g.tc||'');return m?{base:+m[1],inc:+m[2]}:null};
@@ -178,8 +179,12 @@ const a2=await evalOf(q.fen,1500),b2=over.isGameOver()?0:-(await evalOf(q.after,
     p.clean=false;runs[p.x.id]=0;store.set('ot-eg-runs',runs);p.state='show';draw(false);status('Looking for the move');
     const f=p.g.fen(),t=await tablebase(f),c=t?t.moves.filter(m=>m.val===t.val).map(m=>m.uci):[];let u;
     if(t)u=t.val===2?c[0]:c.length>1?(await ask(f,{ms:700,only:c.join(' ')}))[0]?.uci||c[0]:c[0]; // tablebase moves come best first
-    else{const pv=await ask(f,{ms:1500});u=pv[0]?.uci;
-      for(const x of pv){if(pv[0].cp-x.cp>60)break;const a=new Chess(f).move({from:x.uci.slice(0,2),to:x.uci.slice(2,4),promotion:x.uci[4]}).after,z=await tablebase(a);if(!z||2-z.val>=p.goal){u=x.uci;break}}}
+    else{const pv=await ask(f,{ms:1500,n:6});u=pv[0]?.uci;
+      // When winning, don't walk in circles: skip moves back to a position already seen, or into a draw, if another move still wins.
+      const been=new Set(),h=new Chess(p.x.fen);been.add(place(h.fen()));for(const m of p.g.history()){h.move(m);been.add(place(h.fen()))}
+      const fresh=pv.filter(x=>{const m=p.g.move({from:x.uci.slice(0,2),to:x.uci.slice(2,4),promotion:x.uci[4]}),bad=been.has(place(m.after))||p.g.isDraw();p.g.undo();return!bad});
+      const pick=p.goal===2&&fresh[0]?.cp>=WON*.75?fresh:pv;u=pick[0]?.uci;
+      for(const x of pick){if(pick[0].cp-x.cp>60)break;const a=new Chess(f).move({from:x.uci.slice(0,2),to:x.uci.slice(2,4),promotion:x.uci[4]}).after,z=await tablebase(a);if(!z||2-z.val>=p.goal){u=x.uci;break}}}
     if(P!==p||p.state!=='show'||!u)return;
     p.shown=u;p.state='mine';p.last=performance.now();draw(true,[{orig:u.slice(0,2),dest:u.slice(2,4),brush:'blue'}]);const s=new Chess(f).move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]}).san;
     status(`Play ${s}`);say(c.length>1?`${c.length} moves keep the result here.`:c.length===1?'It is the only move.':'');ui()};
