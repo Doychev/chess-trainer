@@ -7,8 +7,7 @@ Practise chess with the positions from your own games. Works in the browser, on 
 - Practise them against the replies you really face, with Stockfish checking every move
 - Ask "what if" to try other replies
 - Save lines and repeat them until you know them by heart
-
-Endgames are planned.
+- Replay endgames you spoiled, with the time you had left on your clock
 
 ## Files
 
@@ -18,6 +17,7 @@ There is no build step: it is a static site.
 | --- | --- |
 | `index.html` | Screens and styles |
 | `app.js` | The trainer |
+| `endgame.js` | The endgame trainer. Positions with seven pieces or fewer are checked with the [Lichess tablebase](https://tablebase.lichess.ovh) |
 | `starter.js` | Openings shown before any games are imported |
 | `chess.js` | [chess.js](https://github.com/jhlywa/chess.js) 1.4.0 (BSD-2-Clause) |
 | `chessground.js`, `board.css` | [Chessground](https://github.com/lichess-org/chessground) 9.2.1 (GPL-3.0-or-later) |
@@ -25,6 +25,6 @@ There is no build step: it is a static site.
 
 To run it locally: `python3 -m http.server`, then open http://localhost:8000.
 
-Games, saved lines and progress are kept in the browser's local storage. Nothing is sent to a server of its own.
+Games, saved lines and progress are kept in the browser's local storage. Nothing is sent to a server of its own. Endgame positions are looked up at Lichess.
 
 Licence texts of the libraries are in `licenses/`. Not affiliated with Lichess or Chess.com.

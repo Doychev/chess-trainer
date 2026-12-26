@@ -1,6 +1,7 @@
 import {Chess} from './chess.js';
 import {Chessground} from './chessground.js';
 import {STARTER} from './starter.js';
+import {endgames,endgameData} from './endgame.js';
 const $=i=>document.getElementById(i), store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const DIRECT=true; // this site can call Lichess and Chess.com itself
 const PLIES=26, OWN=8, OK=30, NEAR=20; // stored half-moves per game; moves to find per line; loss that counts as a weak habit; loss accepted in 'close' mode (top 3 only)
@@ -20,7 +21,7 @@ E.ready=new Promise((ok,no)=>{
 E.ready.then(()=>{$('eng').textContent='Stockfish 18 is running on this device.';pump()},
   ()=>{$('eng').textContent='Stockfish could not start in this browser, so moves cannot be judged. Try opening the page in Safari or Chrome.';status('Stockfish did not start','bad')});
 function ask(fen,{ms=1100,only='',low=false,n=4}={}){
-  const k=key(fen)+'|'+only+(n>4?'|'+n:'');const c=E.cache.get(k);if(c&&c.ms>=ms)return c.p;
+  const k=key(fen)+'|'+only+(n!==4?'|'+n:'');const c=E.cache.get(k);if(c&&c.ms>=ms)return c.p;
   let done;const p=new Promise(r=>done=r),job={fen,ms,only,low,n,done};
   E.cache.set(k,{ms,p});low?E.q.push(job):E.q.splice(E.q.findIndex(j=>j.low)<0?E.q.length:E.q.findIndex(j=>j.low),0,job);
   pump();return p}
@@ -56,7 +57,7 @@ function parse(text,user){
     if(m.length<4)continue;
     const res=tag('Result');
     const open=tag('Opening'),id=tag('Link')||(/lichess\.org\/\w+/.test(tag('Site'))?tag('Site'):'');
-    out.push({id,c,o:open&&open!=='?'?open:fromSlug(tag('ECOUrl'))||num(m.slice(0,3)),m,r:res==='1/2-1/2'?.5:res==='1-0'?+(c==='w'):res==='0-1'?+(c==='b'):null,n:1})}
+    out.push({...endgameData(body,tag,c==='w'),id,c,o:open&&open!=='?'?open:fromSlug(tag('ECOUrl'))||num(m.slice(0,3)),m,r:res==='1/2-1/2'?.5:res==='1-0'?+(c==='w'):res==='0-1'?+(c==='b'):null,n:1})}
   return{out,seen}}
 // Chess.com gives only a link such as .../openings/Queens-Gambit-Declined-3.Nc3. Returns the family name, in Lichess's wording.
 function fromSlug(url){
@@ -278,8 +279,8 @@ $('scan').onclick=async()=>{
   if(!found){const p=document.createElement('p');p.style.marginTop='12px';p.textContent=list.length?`No costly habits in your ${list.length} most common positions here.`:'Not enough repeated positions here. Load more games.';$('lk').append(p)}};
 
 /* ---------- screens ---------- */
-const SCREENS={home:'Chess trainer',import:'Import games',openings:'Openings',opening:'Opening',lines:'Lines to memorize',train:''};
-const UP={import:'home',openings:'home',lines:'home',opening:'openings'};
+const SCREENS={home:'Chess trainer',import:'Import games',openings:'Openings',opening:'Opening',lines:'Lines to memorize',train:'',endgames:'Endgames',endgame:'Endgame'};
+const UP={import:'home',openings:'home',lines:'home',opening:'openings',endgames:'home',endgame:'endgames'};
 let screen='',before='opening';
 function go(n){if(location.hash.slice(1)!==n)location.hash=n;route(n)}
 function route(n){
@@ -288,10 +289,10 @@ function route(n){
   const o=n==='train'&&S?S.o:cur;
   $('up').hidden=n==='home';$('nm').textContent=SCREENS[n]||o.name;$('sub').textContent=n==='train'?`You play ${o.c==='w'?'White':'Black'}`:'';
   if(n==='train'){if(!S)return start(cur);cg.redrawAll()}
-  if(n==='home')home();if(n==='openings')listOpenings();if(n==='opening'){$('oc').replaceChildren(card(cur,[['Practise',()=>start(cur),'go']]));mini($('oc'),cur);renderLines()}if(n==='lines')renderLines()}
+  if(n==='home')home();if(n==='openings')listOpenings();if(n==='opening'){$('oc').replaceChildren(card(cur,[['Practise',()=>start(cur),'go']]));mini($('oc'),cur);renderLines()}if(n==='lines')renderLines();EG.show(n)}
 addEventListener('hashchange',()=>route(location.hash.slice(1)));
 $('up').onclick=()=>go(screen==='train'?before:UP[screen]||'home');
-$('nO').onclick=()=>go('openings');$('nL').onclick=()=>go('lines');$('nG').onclick=()=>go('import');
+$('nO').onclick=()=>go('openings');$('nL').onclick=()=>go('lines');$('nG').onclick=()=>go('import');$('nE').onclick=()=>go('endgames');$('egi').onclick=()=>go('import');
 // Brown card with a small board: the opening's starting position.
 function card(o,btns,title,text){
   const d=document.createElement('div'),m=document.createElement('div'),t=document.createElement('div'),s=document.createElement('strong'),a=document.createElement('small'),b=document.createElement('div');
@@ -307,7 +308,7 @@ function home(){
   $('nOT').textContent=data.mine?`Your ${ops.length} most played`:'Ten common ones, until you import games';
   $('nLT').textContent=lines.length?`${done} of ${lines.length} learned`:'Save lines and learn them by heart';
   $('nMT').textContent=missed.length?`${missed.length} to retry`:'None right now';$('nM').disabled=!missed.length;
-  $('nGT').textContent=data.mine?`${data.games.length} games from ${data.user}`:'Import from Lichess or Chess.com'}
+  $('nGT').textContent=data.mine?`${data.games.length} games from ${data.user}`:'Import from Lichess or Chess.com';EG.home()}
 function listOpenings(){
   const mx=ops[0].n;$('on').textContent=data.mine?`Most played, from ${data.games.length} games by ${data.user}.`:'Starter set. Import your games to see your own.';
   $('ops').replaceChildren(...['w','b'].map(c=>{const g=document.createElement('div'),t=document.createElement('h2'),a=ops.filter(o=>o.c===c);if(!a.length)return g;
@@ -321,7 +322,7 @@ function show(d){data=d;S=null;ops=group(d.games);const k=store.get('ot-cur','')
 /* loading games */
 const users={lichess:'Doychev',chesscom:'',...store.get('ot-users',{})};
 const site=()=>$('site').value,who=()=>$('user').value.trim(),siteName=()=>site()==='lichess'?'Lichess':'Chess.com';
-const liUrl=()=>`https://lichess.org/api/games/user/${encodeURIComponent(who())}?max=${$('max').value}&perfType=bullet,blitz,rapid,classical&opening=true&clocks=false&evals=false`;
+const liUrl=()=>`https://lichess.org/api/games/user/${encodeURIComponent(who())}?max=${$('max').value}&perfType=bullet,blitz,rapid,classical&opening=true&clocks=true&evals=false`;
 const ccUrl=()=>`https://api.chess.com/pub/player/${encodeURIComponent(who().toLowerCase())}/games`;
 function link(){
   const a=(t,href)=>{const e=document.createElement('a');e.className='btn';e.textContent=t;e.href=href;e.target='_blank';e.rel='noopener';return e},li=site()==='lichess',now=new Date();
@@ -337,7 +338,7 @@ function load(text){const u=who();if(!u)return note('Enter the player name first
   const{out,seen}=parse(text,u);
   if(!out.length)return note(seen?`None of those ${seen} games were standard games played by ${u}. Check the player name.`:'No games found. It should be the PGN file from Lichess or Chess.com.');
   let games=out,user=u,n=out.length;
-  if($('add').checked&&data.mine){const have=new Set(data.games.map(g=>g.id).filter(Boolean)),fresh=out.filter(g=>!g.id||!have.has(g.id));n=fresh.length;games=[...data.games,...fresh];
+  if($('add').checked&&data.mine){const have=new Set(data.games.map(g=>g.id).filter(Boolean)),again=new Map(out.filter(g=>g.id&&g.f).map(g=>[g.id,g])),fresh=out.filter(g=>!g.id||!have.has(g.id));n=fresh.length;games=[...data.games.map(g=>!g.f&&again.get(g.id)||g),...fresh];
     user=data.user.toLowerCase().split(' + ').includes(u.toLowerCase())?data.user:`${data.user} + ${u}`}
   const d={mine:true,user,games};store.set('ot-games',d);note(games===out?`Loaded ${n} games.`:`Added ${n} new games. ${games.length} in total.`);show(d);go('openings')}
 async function grab(url,type){
@@ -365,7 +366,8 @@ $('file').onchange=async e=>{const t=await Promise.all([...e.target.files].map(f
 $('f').onsubmit=e=>{e.preventDefault();load($('pgn').value)};
 $('reset').onclick=()=>{store.set('ot-games',null);$('im').textContent='';show(STARTER);go('home')};
 cg=Chessground($('cg'),{movable:{free:false,showDests:true,events:{after:played}},premovable:{enabled:false},draggable:{showGhost:true},drawable:{enabled:false},animation:{duration:180}});
-addEventListener('resize',()=>cg.redrawAll());
+addEventListener('resize',()=>{cg.redrawAll();EG.redraw()});
+const EG=endgames({ask,store,go,getData:()=>data});
 $('acc').value=store.get('ot-acc','near');$('acc').onchange=e=>store.set('ot-acc',e.target.value);
 saveMissed();
 $('user').value=users.lichess;link();
