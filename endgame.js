@@ -156,7 +156,8 @@ const a2=await evalOf(q.fen,1500),b2=over.isGameOver()?0:-(await evalOf(q.after,
     status('Checking '+m.san);say('');const j=await verdict(fen,m);if(P!==p||p.state!=='check')return;
     if(!j.ok)return fail(`${m.san} ${p.goal===2?(j.v?'lets the win slip':'loses'):'loses the draw'}`,`${j.exact?'That is certain: this endgame is solved.':'Stockfish judges this clearly worse.'} Tap Undo to try another move, or Again to restart.`);
     if(j.exact&&j.v<p.goal)return gone();
-    if(p.goal===2&&((j.cp??0)>=900&&p.n>=3||p.n>=WIN_MOVES))return pass(p.n>=WIN_MOVES?`You kept the win for ${WIN_MOVES} moves.`:'The rest is easy.');
+    const bare=material(g.fen())[p.c==='w'?'b':'w'].length===0&&!new RegExp(p.c==='w'?'p':'P').test(g.fen().split(' ')[0]); // only a king left: the test is to give mate
+    if(p.goal===2&&!bare&&((j.cp??0)>=900&&p.n>=3||p.n>=WIN_MOVES))return pass(p.n>=WIN_MOVES?`You kept the win for ${WIN_MOVES} moves.`:'The rest is easy.');
     if(p.goal===1&&(p.n>=HOLD&&j.v>=1||j.v===2))return pass(j.v===2?'You are even winning now.':`You held for ${HOLD} moves.`);
     status(j.v>=p.goal?`${m.san} keeps the ${p.goal===2?'win':'draw'}`:`${m.san} is fine`,'good');p.shown=null;say('');p.state='opp';
     // The computer defends with a move that keeps its best possible result.
