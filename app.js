@@ -367,7 +367,7 @@ $('f').onsubmit=e=>{e.preventDefault();load($('pgn').value)};
 $('reset').onclick=()=>{store.set('ot-games',null);$('im').textContent='';show(STARTER);go('home')};
 cg=Chessground($('cg'),{movable:{free:false,showDests:true,events:{after:played}},premovable:{enabled:false},draggable:{showGhost:true},drawable:{enabled:false},animation:{duration:180}});
 addEventListener('resize',()=>{cg.redrawAll();EG.redraw()});
-const EG=endgames({ask,store,go,getData:()=>data});
+const EG=endgames({ask,judge,store,go,getData:()=>data});
 $('acc').value=store.get('ot-acc','near');$('acc').onchange=e=>store.set('ot-acc',e.target.value);
 saveMissed();
 $('user').value=users.lichess;link();
