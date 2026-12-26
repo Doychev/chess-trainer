@@ -129,8 +129,9 @@ const a2=await evalOf(q.fen,1500),b2=over.isGameOver()?0:-(await evalOf(q.after,
     if(!P)return;const now=performance.now(),dt=(now-(P.last||now))/1000;P.last=now;
     if(P.timed&&P.state==='mine'){P.clock-=dt;if(P.clock<=0){P.clock=0;fail('Out of time',`You ran out of time after ${many(P.n,'move')}. Tap Again to retry.`,true)}}
     const e=$('eck');e.textContent=P.timed?clockText(P.clock):'No clock';e.className=P.timed&&P.clock<10?'low':''}
-  function fail(t,m,final){P.clean=false;runs[P.x.id]=0;store.set('ot-eg-runs',runs);P.state=final?'over':'failed';draw(false);status(t,'bad');say(m);ui()}
-  function pass(m){P.state='over';if(P.clean){runs[P.x.id]=Math.min(NEED,(runs[P.x.id]||0)+1);store.set('ot-eg-runs',runs)}
+  const count=f=>{if(P.logged)return;P.logged=true;ctx.log({n:1,f})};
+  function fail(t,m,final){count(0);P.clean=false;runs[P.x.id]=0;store.set('ot-eg-runs',runs);P.state=final?'over':'failed';draw(false);status(t,'bad');say(m);ui()}
+  function pass(m){count(+P.clean);P.state='over';if(P.clean){runs[P.x.id]=Math.min(NEED,(runs[P.x.id]||0)+1);store.set('ot-eg-runs',runs)}
     draw(false);status(P.goal===2?'Won':'Draw held','good');say(m+(P.clean?` Clean run ${runs[P.x.id]} of ${NEED}.`:' Play it again without mistakes for a clean run.'));ui()}
   /* A move fails only if it is clearly worse than the best move available, never because of the starting judgement.
      Returns ok, exact, best (a top move was played), cp. */
