@@ -3,6 +3,7 @@ import {Chessground} from './chessground.js';
 import {STARTER} from './starter.js';
 import {endgames,endgameData} from './endgame.js';
 import {progress} from './progress.js';
+import {explainer} from './explain.js';
 const $=i=>document.getElementById(i), store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const DIRECT=true; // this site can call Lichess and Chess.com itself
 const PLIES=26, OWN=8, OK=30, NEAR=20; // stored half-moves per game; moves to find per line; loss that counts as a weak habit; loss accepted in 'close' mode (top 3 only)
@@ -32,8 +33,8 @@ async function pump(){
   E.busy=false}
 function run(j){return new Promise(r=>{const pv=[];
   const h=e=>{const s=e.data;if(typeof s!=='string')return;
-    const m=s.match(/ multipv (\d+) .*?score (cp|mate) (-?\d+)\b(?! (?:lower|upper)).* pv (\S+)/);
-    if(m)pv[m[1]-1]={uci:m[4],cp:m[2]==='cp'?+m[3]:(m[3]>0?10000:-10000)-m[3]*10};
+    const m=s.match(/ multipv (\d+) .*?score (cp|mate) (-?\d+)\b(?! (?:lower|upper)).* pv (.+)/);
+    if(m)pv[m[1]-1]={uci:m[4].split(' ')[0],pv:m[4].trim().split(' '),cp:m[2]==='cp'?+m[3]:(m[3]>0?10000:-10000)-m[3]*10};
     if(s.startsWith('bestmove')){E.w.removeEventListener('message',h);r(pv.filter(Boolean))}};
   E.w.addEventListener('message',h);
   E.w.postMessage('setoption name MultiPV value '+(j.only?1:j.n));
@@ -120,7 +121,7 @@ async function start(o,line=o.pre,single=null,drill=null){
   if(single||s.g.turn()===o.c)mine(s);else reply(s)}
 function mine(s){
   if(s.drill?s.g.history().length>=s.drill.m.length:s.g.isGameOver()||(!s.single&&s.own>=(s.max??OWN)))return end(s);
-  s.tries=0;s.wait=false;draw(true);if(!s.drill)ask(s.g.fen());
+  s.tries=0;s.wait=false;s.bad=s.hintAt=null;draw(true);if(!s.drill)ask(s.g.fen());
   if(!s.said)status('Your move');s.said=false}
 async function reply(s){
   if(s.drill){s.wait=true;draw();const m=s.drill.m[s.g.history().length];if(!m)return end(s);await sleep(350);if(S!==s)return;s.g.move(m);return mine(s)}
@@ -147,7 +148,7 @@ async function played(from,to){
     s.said=true;status(j.best.uci===m.lan?`${m.san} is best`:`${m.san} is good`,'good');
     say((j.best.uci===m.lan?'':`Stockfish slightly prefers ${best}. `)+(habit&&habit.san!==m.san&&data.mine?`In your games you usually play ${habit.san} here.`:''));
     return s.single?end(s):reply(s)}
-  s.tries++;if(s.tries===1)remember(s,fen,line);
+  s.tries++;s.bad={fen,uci:m.lan};if(s.tries>1)s.hintAt={fen,uci:j.best.uci};if(s.tries===1)remember(s,fen,line);
   await sleep(500);if(S!==s)return;s.g.undo();s.wait=false;
   draw(true,s.tries>1?[arrow(j.best.uci)]:[]);
   const cost=j.loss>=5000?'This loses by force':j.loss<15?'It is playable, but Stockfish rates another move higher':`This gives up ${pawns(j.loss)} pawns`;
@@ -161,7 +162,7 @@ async function recall(s,played,i){
   const q={ms:600},j=await Promise.race([judge(fen,uciOf(fen,played),q),slow]),w=j&&j.loss<150&&await Promise.race([judge(fen,uciOf(fen,want),q),slow]);if(S!==s)return;
   if(j&&w){const best=j.best.uci===uciOf(fen,played),gain=w.loss-j.loss;bar(j.best.cp-j.loss,s.c);
     if(best||gain>0||($('acc').value!=='best'&&j.loss<=NEAR&&j.pv.slice(0,3).some(x=>x.uci===uciOf(fen,played))))return offer(s,played,i,gain,best)}
-  s.tries++;status(`${played} is not in this line`,'bad');say(s.tries>1?`The line goes ${want}. Play it to go on.`:'Try again.');
+  s.tries++;s.bad=j&&j.loss>=50?{fen,uci:uciOf(fen,played)}:null;if(s.tries>1)s.hintAt={fen,uci:uciOf(fen,want)};status(`${played} is not in this line`,'bad');say(s.tries>1?`The line goes ${want}. Play it to go on.`:'Try again.');
   await sleep(450);if(S!==s)return;s.g.undo();s.wait=false;draw(true,s.tries>1?[arrow(uciOf(s.g.fen(),want))]:[])}
 // The move is as good as the saved one, or better: let the player choose. It never counts as a mistake.
 function offer(s,played,i,gain,best){
@@ -257,10 +258,10 @@ $('nM').onclick=()=>$('retry').onclick();
 $('retry').onclick=()=>{const x=missed.shift();if(!x)return;missed.push(x);saveMissed();const o=ops.find(o=>o.k===x.k)||{...cur,c:x.c};start(o,x.line,true)};
 $('next').onclick=()=>start(cur);
 async function help(full){const s=S;if(s.wait)return;const f=s.g.fen();
-  if(s.drill){s.tries||=1;const m=s.drill.m[s.g.history().length],u=uciOf(f,m);status(full?`The line goes ${m}`:'Move the marked piece');say(full?'Play it to go on.':'');return draw(true,[full?arrow(u):{orig:u.slice(0,2),brush:'blue'}])}
+  if(s.drill){s.tries||=1;const m=s.drill.m[s.g.history().length],u=uciOf(f,m);if(full)s.hintAt={fen:f,uci:u};status(full?`The line goes ${m}`:'Move the marked piece');say(full?'Play it to go on.':'');return draw(true,[full?arrow(u):{orig:u.slice(0,2),brush:'blue'}])}
   if(!s.tries){s.tries=1;remember(s,f,s.g.history())}
   status('Asking Stockfish');const pv=await ask(f);if(S!==s||s.g.fen()!==f||s.wait||!pv[0])return;
-  if(full){status(`Best move: ${san(f,pv[0].uci)}`);say('Play it to go on.');draw(true,[arrow(pv[0].uci)])}
+  if(full){s.hintAt={fen:f,uci:pv[0].uci};status(`Best move: ${san(f,pv[0].uci)}`);say('Play it to go on.');draw(true,[arrow(pv[0].uci)])}
   else{status('Move the marked piece');say('');draw(true,[{orig:pv[0].uci.slice(0,2),brush:'blue'}])}}
 $('hint').onclick=()=>help(false);$('show').onclick=()=>help(true);
 const top=()=>scrollTo(0,0);
@@ -280,13 +281,32 @@ $('scan').onclick=async()=>{
   $('scan').disabled=false;$('scan').textContent='Check again';
   if(!found){const p=document.createElement('p');p.style.marginTop='12px';p.textContent=list.length?`No costly habits in your ${list.length} most common positions here.`:'Not enough repeated positions here. Load more games.';$('lk').append(p)}};
 
+/* ---------- why: the idea behind a move, on a sheet over the buttons ---------- */
+const EX=explainer((fen,o)=>ask(fen,o));let whyId=0;
+// The expected continuation stays hidden while the player still has to find the next move.
+// What there is to explain: a rejected move, a suggested move, otherwise the last move of each side.
+function whyList(g,c,bad,shown,over){
+  const out=[];if(bad)out.push({t:'What is wrong with',...bad,bad:true});if(shown)out.push({t:'The idea of',...shown});
+  if(!out.length){const h=g.history({verbose:true}),two=h.slice(-2).map((m,i,a)=>({t:m.color===c?'Your':'Their',fen:m.before,uci:m.lan,prev:i?a[0]:h.at(-3),quiet:!over}));out.push(...two.sort((a,b)=>(b.t==='Your')-(a.t==='Your')))}
+  return out}
+async function why(items){
+  const id=++whyId,box=$('wyb');$('wy').hidden=false;$('wyx').focus({preventScroll:true});
+  const line=(tag,c,t)=>{const e=document.createElement(tag);e.className=c;e.textContent=t;return e};
+  if(!items.length)return box.replaceChildren(line('p','','Make a move first, then ask about it.'));
+  box.replaceChildren(...items.map(x=>{const d=document.createElement('div');d.append(line('h3','',`${x.t} ${san(x.fen,x.uci)}`),line('p','soft','Looking at the position'));return d}));
+  for(let i=0;i<items.length;i++){const x=items[i],e=await(x.bad?EX.refute(x.fen,x.uci):EX.explain(x.fen,x.uci,x.prev));if(id!==whyId)return;
+    const d=box.children[i];d.replaceChildren(d.firstChild,...(e?[...e.ideas.map(t=>line('p','',t)),...(e.weigh?[line('p','',e.weigh)]:[]),...(e.next&&!x.quiet?[line('p','soft',`Likely next: ${e.next}`)]:[])]:[line('p','','No clear explanation for this one.')]))}}
+const closeWhy=()=>{whyId++;$('wy').hidden=true};
+$('wyx').onclick=closeWhy;addEventListener('keydown',e=>{if(e.key==='Escape')closeWhy()});
+$('why1').onclick=()=>why(whyList(S.g,S.c,S.bad,S.hintAt,S.done));$('why2').onclick=()=>why(whyList(...EG.why()));
+
 /* ---------- screens ---------- */
 const SCREENS={home:'Chess trainer',import:'Import games',openings:'Openings',opening:'Opening',lines:'Lines to memorize',train:'',endgames:'Endgames',endgame:'Endgame',progress:'Progress'};
 const UP={import:'home',openings:'home',lines:'home',opening:'openings',endgames:'home',endgame:'endgames',progress:'home'};
 let screen='',before='opening';
 function go(n){if(location.hash.slice(1)!==n)location.hash=n;route(n)}
 function route(n){
-  n=n in SCREENS?n:'home';
+  n=n in SCREENS?n:'home';closeWhy();
   if(n!==screen){if(n==='train'&&screen)before=screen;screen=n;for(const e of document.querySelectorAll('[data-s]'))e.hidden=e.dataset.s!==n;scrollTo(0,0)}
   const o=n==='train'&&S?S.o:cur;
   $('up').hidden=n==='home';$('nm').textContent=SCREENS[n]||o.name;$('sub').textContent=n==='train'?`You play ${o.c==='w'?'White':'Black'}`:'';
@@ -379,7 +399,7 @@ $('reset').onclick=()=>{store.set('ot-games',null);$('im').textContent='';show(S
 cg=Chessground($('cg'),{movable:{free:false,showDests:true,events:{after:played}},premovable:{enabled:false},draggable:{showGhost:true},drawable:{enabled:false},animation:{duration:180}});
 addEventListener('resize',()=>{cg.redrawAll();EG.redraw()});
 const PR=progress({ask,store,getData:()=>data,getOps:()=>ops,getLines:()=>lines,need:NEED,screen:()=>screen,openOpening:o=>{pick(o);go('opening')}});
-const EG=endgames({ask,judge,store,go,getData:()=>data,log:o=>PR.add('#eg',o)});
+const EG=endgames({ask,judge,store,go,getData:()=>data,log:o=>PR.add('#eg',o),paused:()=>!$('wy').hidden});
 $('acc').value=store.get('ot-acc','near');$('acc').onchange=e=>store.set('ot-acc',e.target.value);
 saveMissed();
 $('user').value=users.lichess;link();

@@ -128,7 +128,7 @@ const a2=await evalOf(q.fen,1500),b2=over.isGameOver()?0:-(await evalOf(q.after,
   function ui(){const s=P.state;$('estart').textContent=s==='ready'?'Start':'Again';$('eback').disabled=s!=='failed';$('eshow').disabled=!(s==='mine'||s==='failed')}
   function beat(){
     if(!P)return;const now=performance.now(),dt=(now-(P.last||now))/1000;P.last=now;
-    if(P.timed&&P.state==='mine'){P.clock-=dt;if(P.clock<=0){P.clock=0;fail('Out of time',`You ran out of time after ${many(P.n,'move')}. Tap Again to retry.`,true)}}
+    if(P.timed&&P.state==='mine'&&!ctx.paused()){P.clock-=dt;if(P.clock<=0){P.clock=0;fail('Out of time',`You ran out of time after ${many(P.n,'move')}. Tap Again to retry.`,true)}}
     const e=$('eck');e.textContent=P.timed?clockText(P.clock):'No clock';e.className=P.timed&&P.clock<10?'low':''}
   const count=f=>{if(P.logged)return;P.logged=true;ctx.log({n:1,f})};
   function fail(t,m,final){count(0);P.clean=false;runs[P.x.id]=0;store.set('ot-eg-runs',runs);P.state=final?'over':'failed';draw(false);status(t,'bad');say(m);ui()}
@@ -186,7 +186,7 @@ const a2=await evalOf(q.fen,1500),b2=over.isGameOver()?0:-(await evalOf(q.after,
       const pick=p.goal===2&&fresh[0]?.cp>=WON*.75?fresh:pv;u=pick[0]?.uci;
       for(const x of pick){if(pick[0].cp-x.cp>60)break;const a=new Chess(f).move({from:x.uci.slice(0,2),to:x.uci.slice(2,4),promotion:x.uci[4]}).after,z=await tablebase(a);if(!z||2-z.val>=p.goal){u=x.uci;break}}}
     if(P!==p||p.state!=='show'||!u)return;
-    p.shown=u;p.state='mine';p.last=performance.now();draw(true,[{orig:u.slice(0,2),dest:u.slice(2,4),brush:'blue'}]);const s=new Chess(f).move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]}).san;
+    p.shown=u;p.hintAt={fen:f,uci:u};p.state='mine';p.last=performance.now();draw(true,[{orig:u.slice(0,2),dest:u.slice(2,4),brush:'blue'}]);const s=new Chess(f).move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]}).san;
     status(`Play ${s}`);say(c.length>1?`${c.length} moves keep the result here.`:c.length===1?'It is the only move.':'');ui()};
   $('enext').onclick=()=>next();
   $('eck2').onclick=()=>{store.set('ot-eg-clock',!useClock());open(P.x)};
@@ -195,4 +195,5 @@ const a2=await evalOf(q.fen,1500),b2=over.isGameOver()?0:-(await evalOf(q.after,
     show(n){ if(n!=='endgame'&&P){clearInterval(tick);P=null}
       if(n==='endgames'){paintList();scan()}
       if(n==='endgame'&&!P)go('endgames');else if(n==='endgame'&&board)board.redrawAll()},
+    why(){const h=P.g.history({verbose:true}),m=h.at(-1),f=P.g.fen();return[P.g,P.c,P.state==='failed'&&m?{fen:m.before,uci:m.lan}:null,P.hintAt?.fen===f?P.hintAt:null,P.state==='over']},
     home, redraw(){board?.redrawAll()}}}

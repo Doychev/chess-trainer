@@ -5,6 +5,7 @@ Practise chess with the positions from your own games. Works in the browser, on 
 - Import games from Lichess or Chess.com
 - See your ten most played openings, with scores
 - Practise them against the replies you really face, with Stockfish checking every move
+- Tap ? to see the idea behind a move
 - Ask "what if" to try other replies
 - See how your training goes and whether your openings improve in real games
 - Save lines and repeat them until you know them by heart
@@ -18,6 +19,7 @@ There is no build step: it is a static site.
 | --- | --- |
 | `index.html` | Screens and styles |
 | `app.js` | The trainer |
+| `explain.js` | Works out the idea behind a move |
 | `endgame.js` | The endgame trainer. Positions with seven pieces or fewer are checked with the [Lichess tablebase](https://tablebase.lichess.ovh) |
 | `progress.js` | Training log and opening progress |
 | `starter.js` | Openings shown before any games are imported |
