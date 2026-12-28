@@ -97,7 +97,7 @@ function draw(mine=false,shapes=[]){
   const c=S.g,h=c.history({verbose:true}).at(-1),turn=c.turn()==='w'?'white':'black';
   cg.set({fen:c.fen(),orientation:S.c==='w'?'white':'black',turnColor:turn,check:c.inCheck(),lastMove:h?[h.from,h.to]:undefined,
     movable:{color:mine?turn:undefined,dests:mine?dests(c):new Map()}});
-  cg.setAutoShapes(shapes);evalSoon();$('mv').textContent=num(c.history())||'Starting position';$('mv').scrollLeft=1e5}
+  cg.setAutoShapes(shapes);evalSoon();if(c.turn()===S.c)markNote('why1',c.fen());else $('why1').classList.remove('has');$('mv').textContent=num(c.history())||'Starting position';$('mv').scrollLeft=1e5}
 /* evaluation bar: always from White's side, like Lichess */
 let evT;
 function bar(cp,turn){ // cp from the side to move
@@ -282,6 +282,18 @@ $('scan').onclick=async()=>{
   if(!found){const p=document.createElement('p');p.style.marginTop='12px';p.textContent=list.length?`No costly habits in your ${list.length} most common positions here.`:'Not enough repeated positions here. Load more games.';$('lk').append(p)}};
 
 /* ---------- why: the idea behind a move, on a sheet over the buttons ---------- */
+// The player's own notes, one per move in a position. key: position|move
+let notes=store.get('ot-notes',{});
+const noteFor=fen=>Object.entries(notes).filter(([k])=>k.startsWith(key(fen)+'|')).map(([,t])=>t);
+const markNote=(id,fen)=>{const n=noteFor(fen).length>0;$(id).classList.toggle('has',n);$(id).setAttribute('aria-label',n?'Why this move? You have a note here':'Why this move?')};
+function noteBox(fen,uci){
+  const k=key(fen)+'|'+uci,d=document.createElement('div');d.className='nt';
+  const mk=(tag,c,t)=>{const e=document.createElement(tag);e.className=c;e.textContent=t;return e};
+  const view=()=>{const b=mk('button','ne',notes[k]?'Edit note':'Add a note');b.onclick=edit;d.replaceChildren(...(notes[k]?[mk('p','nv',notes[k])]:[]),b)};
+  const edit=()=>{const a=mk('textarea','',''),s=mk('button','go','Save');a.rows=2;a.maxLength=240;a.value=notes[k]||'';a.setAttribute('aria-label','Your note');a.placeholder='What helps you remember this move?';
+    s.onclick=()=>{const t=a.value.trim();if(t)notes[k]=t;else delete notes[k];store.set('ot-notes',notes);view();if(screen==='train'&&S)markNote('why1',S.g.fen());else if(screen==='endgame')markNote('why2',EG.why()[0].fen())};
+    d.replaceChildren(a,s);a.focus()};
+  view();return d}
 const EX=explainer((fen,o)=>ask(fen,o));let whyId=0;
 // The expected continuation stays hidden while the player still has to find the next move.
 // What there is to explain: a rejected move, a suggested move, otherwise the last move of each side.
@@ -289,16 +301,19 @@ function whyList(g,c,bad,shown,over){
   const out=[];if(bad)out.push({t:'What is wrong with',...bad,bad:true});if(shown)out.push({t:'The idea of',...shown});
   if(!out.length){const h=g.history({verbose:true}),two=h.slice(-2).map((m,i,a)=>({t:m.color===c?'Your':'Their',fen:m.before,uci:m.lan,prev:i?a[0]:h.at(-3),quiet:!over}));out.push(...two.sort((a,b)=>(b.t==='Your')-(a.t==='Your')))}
   return out}
-async function why(items){
+async function why(items,now){
   const id=++whyId,box=$('wyb');$('wy').hidden=false;$('wyx').focus({preventScroll:true});
   const line=(tag,c,t)=>{const e=document.createElement(tag);e.className=c;e.textContent=t;return e};
-  if(!items.length)return box.replaceChildren(line('p','','Make a move first, then ask about it.'));
-  box.replaceChildren(...items.map(x=>{const d=document.createElement('div');d.append(line('h3','',`${x.t} ${san(x.fen,x.uci)}`),line('p','soft','Looking at the position'));return d}));
+  const mine=now?noteFor(now):[],own=mine.length?[(()=>{const d=document.createElement('div');d.append(line('h3','','Your note for this position'),...mine.map(t=>line('p','nv',t)));return d})()]:[];
+  if(!items.length)return box.replaceChildren(...own,line('p','','Make a move first, then ask about it.'));
+  box.replaceChildren(...own,...items.map(x=>{const d=document.createElement('div');d.append(line('h3','',`${x.t} ${san(x.fen,x.uci)}`),line('p','soft','Looking at the position'));return d}));
   for(let i=0;i<items.length;i++){const x=items[i],e=await(x.bad?EX.refute(x.fen,x.uci):EX.explain(x.fen,x.uci,x.prev));if(id!==whyId)return;
-    const d=box.children[i];d.replaceChildren(d.firstChild,...(e?[...e.ideas.map(t=>line('p','',t)),...(e.weigh?[line('p','',e.weigh)]:[]),...(e.next&&!x.quiet?[line('p','soft',`Likely next: ${e.next}`)]:[])]:[line('p','','No clear explanation for this one.')]))}}
+    const d=box.children[i+own.length];d.replaceChildren(d.firstChild,...(e?[...e.ideas.map(t=>line('p','',t)),...(e.weigh?[line('p','',e.weigh)]:[]),...(e.next&&!x.quiet?[line('p','soft',`Likely next: ${e.next}`)]:[])]:[line('p','','No clear explanation for this one.')]),noteBox(x.fen,x.uci))}}
 const closeWhy=()=>{whyId++;$('wy').hidden=true};
 $('wyx').onclick=closeWhy;addEventListener('keydown',e=>{if(e.key==='Escape')closeWhy()});
-$('why1').onclick=()=>why(whyList(S.g,S.c,S.bad,S.hintAt,S.done));$('why2').onclick=()=>why(whyList(...EG.why()));
+// Notes for the move still to be found are shown first, unless a move was just explained there.
+const askWhy=a=>why(whyList(...a),!a[2]&&!a[3]&&!a[4]&&a[0].turn()===a[1]?a[0].fen():a[2]&&!a[3]?a[2].fen:null);
+$('why1').onclick=()=>askWhy([S.g,S.c,S.bad,S.hintAt,S.done]);$('why2').onclick=()=>askWhy(EG.why());
 
 /* ---------- screens ---------- */
 const SCREENS={home:'Chess trainer',import:'Import games',openings:'Openings',opening:'Opening',lines:'Lines to memorize',train:'',endgames:'Endgames',endgame:'Endgame',progress:'Progress'};
@@ -399,7 +414,7 @@ $('reset').onclick=()=>{store.set('ot-games',null);$('im').textContent='';show(S
 cg=Chessground($('cg'),{movable:{free:false,showDests:true,events:{after:played}},premovable:{enabled:false},draggable:{showGhost:true},drawable:{enabled:false},animation:{duration:180}});
 addEventListener('resize',()=>{cg.redrawAll();EG.redraw()});
 const PR=progress({ask,store,getData:()=>data,getOps:()=>ops,getLines:()=>lines,need:NEED,screen:()=>screen,openOpening:o=>{pick(o);go('opening')}});
-const EG=endgames({ask,judge,store,go,getData:()=>data,log:o=>PR.add('#eg',o),paused:()=>!$('wy').hidden});
+const EG=endgames({ask,judge,store,go,getData:()=>data,log:o=>PR.add('#eg',o),paused:()=>!$('wy').hidden,mark:f=>markNote('why2',f)});
 $('acc').value=store.get('ot-acc','near');$('acc').onchange=e=>store.set('ot-acc',e.target.value);
 saveMissed();
 $('user').value=users.lichess;link();

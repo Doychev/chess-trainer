@@ -110,7 +110,7 @@ const a2=await evalOf(q.fen,1500),b2=over.isGameOver()?0:-(await evalOf(q.after,
   function draw(mine,shapes=[]){
     const g=P.g,h=g.history({verbose:true}).at(-1),turn=g.turn()==='w'?'white':'black',d=new Map();
     if(mine)for(const m of g.moves({verbose:true})){if(!d.has(m.from))d.set(m.from,[]);d.get(m.from).push(m.to)}
-    board.set({fen:g.fen(),orientation:P.c==='w'?'white':'black',turnColor:turn,check:g.inCheck(),lastMove:h?[h.from,h.to]:undefined,movable:{color:mine?turn:undefined,dests:d}});board.setAutoShapes(shapes)}
+    board.set({fen:g.fen(),orientation:P.c==='w'?'white':'black',turnColor:turn,check:g.inCheck(),lastMove:h?[h.from,h.to]:undefined,movable:{color:mine?turn:undefined,dests:d}});board.setAutoShapes(shapes);ctx.mark(g.fen())}
   const useClock=()=>store.get('ot-eg-clock',true);
   function open(x){
     const tc=inc(x.g),timed=useClock()&&x.t!=null;

@@ -5,7 +5,7 @@ Practise chess with the positions from your own games. Works in the browser, on 
 - Import games from Lichess or Chess.com
 - See your ten most played openings, with scores
 - Practise them against the replies you really face, with Stockfish checking every move
-- Tap ? to see the idea behind a move
+- Tap ? to see the idea behind a move, and add your own note
 - Ask "what if" to try other replies
 - See how your training goes and whether your openings improve in real games
 - Save lines and repeat them until you know them by heart
